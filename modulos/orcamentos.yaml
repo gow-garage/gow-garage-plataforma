@@ -1,0 +1,7 @@
+# Módulo orcamentos do Gow Garage. Criar/alterar = PR neste repo; o Argo CD aplica ao fazer merge.
+nome: orcamentos
+descricao: Orçamentos e OS — grupo 3
+# grupo = módulo de um grupo (entra nos endereços Servicos__* e no assistente do portal)
+# plataforma = portal, backstage
+tipo: grupo
+dono: group:grupo-3

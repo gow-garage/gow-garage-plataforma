@@ -1,0 +1,7 @@
+# Módulo backstage do Gow Garage. Criar/alterar = PR neste repo; o Argo CD aplica ao fazer merge.
+nome: backstage
+descricao: Backstage (portal do desenvolvedor)
+# grupo = módulo de um grupo (entra nos endereços Servicos__* e no assistente do portal)
+# plataforma = portal, backstage
+tipo: plataforma
+dono: group:plataforma

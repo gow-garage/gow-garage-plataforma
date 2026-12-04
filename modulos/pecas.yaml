@@ -1,0 +1,7 @@
+# Módulo pecas do Gow Garage. Criar/alterar = PR neste repo; o Argo CD aplica ao fazer merge.
+nome: pecas
+descricao: Peças — grupo 1
+# grupo = módulo de um grupo (entra nos endereços Servicos__* e no assistente do portal)
+# plataforma = portal, backstage
+tipo: grupo
+dono: group:grupo-1

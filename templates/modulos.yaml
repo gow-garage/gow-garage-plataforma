@@ -1,0 +1,197 @@
+{{- /*
+Recursos da PLATAFORMA de cada módulo (contrato: docs/arquitetura-gow-garage.md §4).
+Um módulo = um arquivo modulos/<nome>.yaml. O grupo só controla o repo dele (pasta k8s/);
+o AppProject impede que ele altere Namespace, Quota, LimitRange, NetworkPolicy e o banco.
+
+Proteção: Namespace e banco têm Prune=false/Delete=false. Apagar o arquivo de um módulo
+NÃO apaga o banco; remover de verdade é manual (kubectl delete namespace <modulo>).
+*/ -}}
+{{- $modulos := list }}
+{{- range $caminho, $_ := .Files.Glob "modulos/*.yaml" }}
+{{- $m := $.Files.Get $caminho | fromYaml }}
+{{- $arquivo := base $caminho | trimSuffix ".yaml" }}
+{{- if ne $m.nome $arquivo }}{{ fail (printf "%s: 'nome' (%s) precisa ser igual ao nome do arquivo" $caminho $m.nome) }}{{ end }}
+{{- if not (regexMatch "^[a-z][a-z0-9]{2,19}$" $m.nome) }}{{ fail (printf "%s: nome inválido (minúsculas e números, 3 a 20)" $caminho) }}{{ end }}
+{{- if not (has $m.tipo (list "grupo" "plataforma")) }}{{ fail (printf "%s: tipo deve ser grupo ou plataforma" $caminho) }}{{ end }}
+{{- $modulos = append $modulos $m }}
+{{- end }}
+{{- $grupos := list }}
+{{- range $modulos }}{{ if eq .tipo "grupo" }}{{ $grupos = append $grupos .nome }}{{ end }}{{ end }}
+{{- range $m := $modulos }}
+{{- $n := $m.nome }}
+{{- $repo := printf "https://github.com/%s/gow-garage-%s" $.Values.githubOrg $n }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $n }}
+  labels:
+    gow-garage/modulo: "true"
+    gow-garage/tipo: {{ $m.tipo }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+# Teto de recursos do módulo (o banco também conta aqui)
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: limite
+  namespace: {{ $n }}
+spec:
+  hard:
+    pods: {{ $.Values.quota.pods | quote }}
+    requests.cpu: {{ $.Values.quota.requestsCpu | quote }}
+    requests.memory: {{ $.Values.quota.requestsMemory }}
+    limits.memory: {{ $.Values.quota.limitsMemory }}
+    persistentvolumeclaims: {{ $.Values.quota.pvcs | quote }}
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: padrao
+  namespace: {{ $n }}
+spec:
+  limits:
+    - type: Container
+      default:
+        memory: 256Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+---
+# Entrada: próprio namespace, Traefik, operador do Postgres, observabilidade e
+# os OUTROS MÓDULOS (integrações: orcamentos -> http://gow-garage-pecas-api.pecas.svc).
+# O banco continua protegido: só quem tem o Secret gow-garage-<modulo>-db-app loga.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: isola-modulo
+  namespace: {{ $n }}
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+        - namespaceSelector:
+            matchLabels:
+              gow-garage/modulo: "true"
+---
+# Banco PostgreSQL do módulo (CloudNativePG). Fica no CONTROL PLANE: o storage é o
+# disco local do nó (local-path) e na demo derrubamos um worker.
+# Service gow-garage-<modulo>-db-rw:5432; credenciais no Secret gow-garage-<modulo>-db-app.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: gow-garage-{{ $n }}-db
+  namespace: {{ $n }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  instances: 1
+  storage:
+    size: {{ $.Values.banco.tamanho }}
+    storageClass: {{ $.Values.banco.storageClass }}
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+  # Usuário SOMENTE LEITURA (só SELECT) para o assistente do portal. A senha
+  # (Secret gow-garage-<modulo>-db-leitura) é criada no cluster pelo gerador de
+  # segredos (CronJob em gow-garage-plataforma) — nunca passa pelo Git.
+  managed:
+    roles:
+      - name: leitura
+        ensure: present
+        login: true
+        inRoles: [pg_read_all_data]
+        connectionLimit: 4
+        passwordSecret:
+          name: gow-garage-{{ $n }}-db-leitura
+  affinity:
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: ""
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+---
+# O gerador de segredos só mexe em Secrets DESTE namespace (permissão por módulo)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gow-garage-gerador-segredos
+  namespace: {{ $n }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gow-garage-gerador-segredos-modulo
+subjects:
+  - kind: ServiceAccount
+    name: gow-garage-gerador-segredos
+    namespace: gow-garage-plataforma
+---
+# Configuração comum a todos os módulos (envFrom no Deployment) — contrato §4
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: plataforma
+  namespace: {{ $n }}
+  labels:
+    app.kubernetes.io/part-of: gow-garage
+    app.kubernetes.io/managed-by: gow-garage-plataforma
+data:
+  Jwt__Issuer: {{ $.Values.jwt.issuer }}
+  Jwt__Audience: {{ $.Values.jwt.audience }}
+  Jwt__PublicKeyPem: |
+{{ $.Values.jwt.publicKeyPem | indent 4 }}
+{{- range $g := $grupos }}
+  Servicos__{{ title $g }}: http://gow-garage-{{ $g }}-api.{{ $g }}.svc
+{{- end }}
+  Modulo: {{ $n }}
+---
+# O que o grupo pode fazer via Argo CD: só o repo dele, só o namespace dele,
+# nada de recursos de cluster e sem mexer nas proteções acima.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $n }}
+  namespace: argocd
+spec:
+  description: "Gow Garage — {{ $m.descricao }}"
+  sourceRepos:
+    - {{ $repo }}
+    - {{ $repo }}.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: {{ $n }}
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: postgresql.cnpg.io
+      kind: Cluster
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+{{- end }}

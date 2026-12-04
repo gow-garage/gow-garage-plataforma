@@ -1,0 +1,29 @@
+# Valores comuns a todos os módulos. Cada módulo é um arquivo em modulos/<nome>.yaml.
+githubOrg: gow-garage
+
+jwt:
+  issuer: gow-garage
+  audience: gow-garage-api
+  # Chave PÚBLICA do JWT do portal (a privada fica só no Secret jwt-signing do portal).
+  publicKeyPem: |
+    -----BEGIN PUBLIC KEY-----
+    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArbv0c2+MA9nYWvEWnJCW
+    6gDDT3e/yZAL+mgjIEO3c7vVEK5ASickhbzOZdYahg1DwJHu91RV9M5j2YqYMr6D
+    hHTSbnn3mi/UC1eRryrnmxz+p+kP6d+E2KwNtaB21LyNH7VWIEsh0XO/cic5W+f3
+    gk1sXzR30YSYRWdcVf+rUrh9HMg8mK3qclxksgWLaXWYedIbSfe7AASduXHWHZxj
+    aoUt6eem5vnlcWrr8Ogj+67k/9Ci9NI1euGFSVDucpCGiMIOFrs3RdFuPA8SetuP
+    qRAEraT6ICTQ1AnLfum4JsrNfPOmiubM63e1PNKhGsPdYCW9Cx7B/X/hyLMNyaNA
+    NwIDAQAB
+    -----END PUBLIC KEY-----
+
+# Teto de recursos por módulo (o banco também conta)
+quota:
+  pods: "15"
+  requestsCpu: "2"
+  requestsMemory: 3Gi
+  limitsMemory: 4Gi
+  pvcs: "3"
+
+banco:
+  tamanho: 2Gi
+  storageClass: local-path

@@ -1,0 +1,34 @@
+# Valida o chart em todo PR: nome do arquivo = nome do módulo, nome válido, tipo
+# grupo|plataforma e que o Helm consegue gerar os manifestos. Check obrigatório na main.
+name: validar
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: helm lint
+        run: helm lint .
+      - name: Gerar manifestos
+        run: |
+          helm template plataforma . > /tmp/render.yaml
+          echo "Módulos: $(ls modulos | sed 's/\.yaml$//' | tr '\n' ' ')"
+          echo "Recursos: $(grep -c '^kind:' /tmp/render.yaml)"
+      - name: Resumo do PR
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch -q origin "${{ github.base_ref }}"
+          novos=$(git diff --name-only --diff-filter=A "origin/${{ github.base_ref }}"...HEAD -- modulos/ || true)
+          {
+            echo "### Módulos novos neste PR"
+            for f in $novos; do echo "- \`$(basename "$f" .yaml)\`: namespace, cota, rede, banco PostgreSQL, ConfigMap plataforma e AppProject"; done
+            [ -n "$novos" ] || echo "(nenhum)"
+          } >> "$GITHUB_STEP_SUMMARY"
