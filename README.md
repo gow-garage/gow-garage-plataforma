@@ -31,6 +31,9 @@ nome: agenda                 # = nome do arquivo; minúsculas e números
 descricao: Agenda — grupo 5
 tipo: grupo                  # grupo | plataforma
 dono: group:grupo-5          # entidade do catálogo do Backstage
+# opcional: sobrescreve a cota padrão do values.yaml
+# quota:
+#   limitsMemory: 6Gi
 ```
 
 `tipo: grupo` entra nos endereços `Servicos__<Modulo>` de todos os módulos e no assistente
