@@ -5,3 +5,7 @@ descricao: Portal (login e home)
 # plataforma = portal, backstage
 tipo: plataforma
 dono: group:plataforma
+# 2 réplicas com o sidecar do assistente (1280Mi de limite cada) + banco não cabem em 4Gi
+# durante o rolling update (pod extra). Sobrescreve só o limite de memória.
+quota:
+  limitsMemory: 6Gi

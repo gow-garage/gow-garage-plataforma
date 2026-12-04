@@ -20,6 +20,8 @@ NÃO apaga o banco; remover de verdade é manual (kubectl delete namespace <modu
 {{- range $m := $modulos }}
 {{- $n := $m.nome }}
 {{- $repo := printf "https://github.com/%s/gow-garage-%s" $.Values.githubOrg $n }}
+{{- /* cota: values.yaml, com sobrescrita opcional por módulo (quota: no modulos/<nome>.yaml) */}}
+{{- $q := merge (deepCopy (default (dict) $m.quota)) $.Values.quota }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -39,11 +41,11 @@ metadata:
   namespace: {{ $n }}
 spec:
   hard:
-    pods: {{ $.Values.quota.pods | quote }}
-    requests.cpu: {{ $.Values.quota.requestsCpu | quote }}
-    requests.memory: {{ $.Values.quota.requestsMemory }}
-    limits.memory: {{ $.Values.quota.limitsMemory }}
-    persistentvolumeclaims: {{ $.Values.quota.pvcs | quote }}
+    pods: {{ $q.pods | quote }}
+    requests.cpu: {{ $q.requestsCpu | quote }}
+    requests.memory: {{ $q.requestsMemory }}
+    limits.memory: {{ $q.limitsMemory }}
+    persistentvolumeclaims: {{ $q.pvcs | quote }}
     services.loadbalancers: "0"
     services.nodeports: "0"
 ---
